@@ -212,7 +212,8 @@
 
   const DEFAULT_SETTINGS = {
     'sound-enabled': true,
-    'haptics-enabled': true
+    'haptics-enabled': true,
+    'random-theme-on-open': true
   };
 
   function readStorage(key, fallback) {
@@ -251,7 +252,7 @@
       this.transactionFlow = readStorage(STORAGE_KEYS.TRANSACTION_FLOW, DEFAULT_FLOW);
       this.milestoneList = readStorage(STORAGE_KEYS.MILESTONE_LIST, DEFAULT_MILESTONES);
       this.currentTheme = readStorage(STORAGE_KEYS.APP_THEME, 'theme-clay');
-      this.settings = readStorage(STORAGE_KEYS.APP_SETTINGS, DEFAULT_SETTINGS);
+      this.settings = Object.assign({}, DEFAULT_SETTINGS, readStorage(STORAGE_KEYS.APP_SETTINGS, DEFAULT_SETTINGS));
       this.unlockedBadges = readStorage(STORAGE_KEYS.UNLOCKED_BADGES, {});
       this.badgeMeta = readStorage(STORAGE_KEYS.BADGE_META, {
         'has-cleared-debt': false,
@@ -700,6 +701,27 @@
     deleteReward(rewardId) {
       this.rewardList = this.rewardList.filter((r) => r['reward-id'] !== rewardId);
       this.saveToLocal();
+    }
+
+    /** 删除单条流水记录并自动回退对应能量 */
+    deleteFlowItem(flowId) {
+      const idx = (this.transactionFlow || []).findIndex((f) => f['flow-id'] === flowId);
+      if (idx < 0) return { success: false };
+
+      this.lastUndoSnapshot = this.createSnapshot();
+      const [removed] = this.transactionFlow.splice(idx, 1);
+      const absAmt = Math.abs(Number(removed.amount) || 0);
+
+      if (removed.type === 'earn') {
+        this.userAssets['total-points'] -= absAmt;
+        this.userAssets['history-earned'] = Math.max(0, (Number(this.userAssets['history-earned']) || 0) - absAmt);
+      } else if (removed.type === 'spend') {
+        this.userAssets['total-points'] += absAmt;
+      }
+
+      this.userAssets['is-overdraft-active'] = this.userAssets['total-points'] < 0;
+      this.saveToLocal();
+      return { success: true, removed, absAmt };
     }
 
     switchTheme(themeName) {

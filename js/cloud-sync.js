@@ -178,15 +178,30 @@ grant execute on function public.get_energy_vault(text) to anon, authenticated;`
       anonKey = jwtMatch[0];
     }
 
-    // 3. 兼容直接粘贴换机直连链接 (#sync=...)
-    const syncHashMatch = text.match(/#sync=([A-Za-z0-9_-]+)/);
-    if (syncHashMatch) {
-      const decoded = decodeSyncPayload(syncHashMatch[1]);
-      if (decoded) {
-        endpoint = decoded.endpoint || endpoint;
-        anonKey = decoded.anonKey || anonKey;
-        username = decoded.username || username;
-        pin = decoded.pin || pin;
+    // 3. 兼容直接粘贴个人初始化链接 (#init=... 或 ?init=...) 与换机链接 (#sync=...)
+    let initPreset = null;
+    const initHashMatch = text.match(/[#?]init=([^\s'"`]+)/);
+    if (initHashMatch) {
+      const parsedInit = parseInitToken(decodeURIComponent(initHashMatch[1]));
+      if (parsedInit) {
+        initPreset = parsedInit;
+        if (parsedInit.sync) {
+          endpoint = parsedInit.sync.endpoint || endpoint;
+          anonKey = parsedInit.sync.anonKey || anonKey;
+          username = parsedInit.sync.username || username;
+          pin = parsedInit.sync.pin || pin;
+        }
+      }
+    } else {
+      const syncHashMatch = text.match(/#sync=([A-Za-z0-9_-]+)/);
+      if (syncHashMatch) {
+        const decoded = decodeSyncPayload(syncHashMatch[1]);
+        if (decoded) {
+          endpoint = decoded.endpoint || endpoint;
+          anonKey = decoded.anonKey || anonKey;
+          username = decoded.username || username;
+          pin = decoded.pin || pin;
+        }
       }
     }
 
@@ -195,8 +210,9 @@ grant execute on function public.get_energy_vault(text) to anon, authenticated;`
     if (anonKey) matchedCount++;
     if (username) matchedCount++;
     if (pin) matchedCount++;
+    if (initPreset && !matchedCount) matchedCount = 1;
 
-    return { endpoint, anonKey, username, pin, matchedCount };
+    return { endpoint, anonKey, username, pin, initPreset, matchedCount };
   }
 
   function encodeSyncPayload(cfg) {
@@ -666,6 +682,7 @@ grant execute on function public.get_energy_vault(text) to anon, authenticated;`
     parseSmartPaste,
     buildQuickConnectUrl,
     buildPersonalInitUrl,
+    parseInitToken,
     tryImportFromUrlHash,
     testConnection,
     isConfigured,

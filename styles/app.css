@@ -4042,3 +4042,157 @@ html.theme-cyber .celeb-card-3d {
   font-variant-numeric: tabular-nums;
 }
 
+/* ==========================================================================
+   v4.3 iPhone 16 Pro 独立全屏 PWA 底部留白彻底修复 + 主题风格展开选择面板
+   ========================================================================== */
+html,
+body {
+  height: 100%;
+  height: 100dvh;
+  min-height: -webkit-fill-available;
+}
+
+@media (max-width: 519px) {
+  .app-shell {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+  }
+
+  .app-main {
+    padding-bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 90px);
+  }
+
+  .bottom-edge-fade {
+    height: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 74px);
+  }
+
+  .dock-wrapper {
+    bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 10px));
+  }
+
+  html.theme-pixel .dock-wrapper {
+    bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 10px));
+  }
+}
+
+/* 移除常驻主题条后，复古掌机与瑞士手账 Hero 舞台更紧凑舒展 */
+html.theme-pixel .hero-stage {
+  grid-template-areas:
+    "jar stat1"
+    "jar stat2";
+}
+
+html.theme-notion .hero-stage {
+  grid-template-areas:
+    "stat1 jar"
+    "stat2 jar";
+}
+
+/* 主题风格展开选择面板 (Theme Picker Sheet) */
+.theme-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.theme-card-opt {
+  position: relative;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 12px;
+  background: var(--bg-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.16s var(--bounce-ease), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.theme-card-opt.is-selected {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary-soft);
+  box-shadow: 0 6px 18px -6px rgba(255, 107, 53, 0.35);
+}
+
+.theme-card-thumb {
+  width: 58px;
+  height: 62px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.14));
+}
+
+.theme-card-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.theme-card-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+
+.theme-card-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 桌面 PWA 首次打开未配置时的粘贴恢复引导条高亮 */
+.install-guide-bar.is-pwa-init {
+  background: linear-gradient(135deg, var(--accent-primary-soft) 0%, var(--accent-secondary-soft) 100%);
+  border-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.install-guide-cta {
+  border: none;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/* 账单流水左滑删除样式 */
+.swipe-row.is-flow-swipe {
+  border-radius: var(--radius-sm);
+}
+
+.swipe-row.is-flow-swipe.is-swiping-left .swipe-bg {
+  opacity: 1;
+  justify-content: flex-end;
+  background: linear-gradient(270deg, #DC2626 0%, #EF4444 100%);
+}
+
+.swipe-row.is-flow-swipe .flow-item {
+  position: relative;
+  z-index: 2;
+  will-change: transform;
+  transition: transform 0.28s var(--spring-ease);
+}
+
+.swipe-row.is-flow-swipe.is-dragging .flow-item {
+  transition: none !important;
+}
+

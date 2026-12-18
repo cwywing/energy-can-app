@@ -1543,16 +1543,22 @@
         .map((item) => {
           const isEarn = item.type === 'earn';
           const amtText = isEarn ? `+${Math.abs(item.amount)}` : `-${Math.abs(item.amount)}`;
+          const fid = escapeHtml(item['flow-id']);
           return `
-            <div class="flow-item">
-              <div class="flow-item-left">
-                <div class="flow-dot ${isEarn ? 'is-earn' : 'is-spend'}">${IconKit.renderIcon(isEarn ? 'bolt' : 'gift', { size: 17 })}</div>
-                <div class="flow-info">
-                  <div class="flow-title">${escapeHtml(item.title)}</div>
-                  <div class="flow-time">${TimeFormatter.formatClock(item.timestamp)}</div>
-                </div>
+            <div class="swipe-row is-flow-swipe" data-flow-id="${fid}">
+              <div class="swipe-bg">
+                <span class="swipe-bg-side"><span>松手删除</span>${IconKit.renderIcon('alert', { size: 15 })}</span>
               </div>
-              <div class="flow-amount ${isEarn ? 'is-earn' : 'is-spend'}">${amtText}</div>
+              <div class="flow-item">
+                <div class="flow-item-left">
+                  <div class="flow-dot ${isEarn ? 'is-earn' : 'is-spend'}">${IconKit.renderIcon(isEarn ? 'bolt' : 'gift', { size: 17 })}</div>
+                  <div class="flow-info">
+                    <div class="flow-title">${escapeHtml(item.title)}</div>
+                    <div class="flow-time">${TimeFormatter.formatClock(item.timestamp)} · 左滑可删除</div>
+                  </div>
+                </div>
+                <div class="flow-amount ${isEarn ? 'is-earn' : 'is-spend'}">${amtText}</div>
+              </div>
             </div>
           `;
         })
@@ -1566,6 +1572,116 @@
     }
 
     container.innerHTML = html;
+    bindFlowSwipeDelete(container);
+  }
+
+  /** 账单流水左滑删除确认（删除后自动回退能量，5秒内仍可撤销） */
+  function openDeleteFlowConfirmSheet(flowId) {
+    const item = (store.transactionFlow || []).find((f) => f['flow-id'] === flowId);
+    if (!item) return;
+    soundEngine.playTap(store.currentTheme);
+    const isEarn = item.type === 'earn';
+    const absAmt = Math.abs(Number(item.amount) || 0);
+    const rollbackNote = isEarn ? `将从当前能量中扣回 <b>-${absAmt}</b> 点` : `将把已消耗的 <b>+${absAmt}</b> 点能量退回罐头`;
+
+    const html = `
+      <div class="overdraft-confirm-box">
+        <strong>确认删除这条流水记录？</strong>
+        <div>「${escapeHtml(item.title)}」（${TimeFormatter.formatClock(item.timestamp)}）。删除后${rollbackNote}（删除后 5 秒内仍可撤销）。</div>
+      </div>
+      <div class="sheet-btn-row">
+        <button class="sheet-btn is-ghost" type="button" id="btn-cancel-del-flow">取消</button>
+        <button class="sheet-btn is-danger" type="button" id="btn-confirm-del-flow">确认删除并回退</button>
+      </div>
+    `;
+    openSheet('删除流水记录', html, (body) => {
+      body.querySelector('#btn-cancel-del-flow').addEventListener('click', () => {
+        soundEngine.playTap(store.currentTheme);
+        closeSheet();
+      });
+      body.querySelector('#btn-confirm-del-flow').addEventListener('click', () => {
+        const res = store.deleteFlowItem(flowId);
+        closeSheet();
+        if (res.success) {
+          soundEngine.playTap(store.currentTheme);
+          if (jarView) jarView.pulse(8, { popLid: false });
+          showToast(`已删除记录并回退 ${isEarn ? '-' : '+'}${res.absAmt} 能量`, {
+            icon: 'check-circle',
+            allowUndo: true,
+            duration: 5000
+          });
+        }
+      });
+    });
+  }
+
+  function bindFlowSwipeDelete(container) {
+    container.querySelectorAll('.swipe-row.is-flow-swipe').forEach((row) => {
+      const card = row.querySelector('.flow-item');
+      if (!card) return;
+      const flowId = row.dataset.flowId;
+      let startX = 0;
+      let startY = 0;
+      let dx = 0;
+      let tracking = false;
+      let locked = false;
+      let crossed = false;
+
+      const onStart = (x, y) => {
+        startX = x;
+        startY = y;
+        dx = 0;
+        tracking = true;
+        locked = false;
+        crossed = false;
+      };
+
+      const onMove = (x, y, stopProp) => {
+        if (!tracking) return;
+        const mx = x - startX;
+        const my = y - startY;
+        if (!locked) {
+          if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) {
+            tracking = false;
+            return;
+          }
+          if (mx < -12 && Math.abs(mx) > Math.abs(my) * 1.25) {
+            locked = true;
+            row.classList.add('is-dragging');
+          } else {
+            return;
+          }
+        }
+        if (stopProp) stopProp();
+        dx = Math.max(-116, Math.min(0, mx * 0.85));
+        card.style.transform = `translateX(${dx}px)`;
+        row.classList.toggle('is-swiping-left', dx < -10);
+        const hit = dx <= -64;
+        if (hit && !crossed) {
+          crossed = true;
+          soundEngine.haptic();
+        } else if (!hit) {
+          crossed = false;
+        }
+      };
+
+      const onEnd = () => {
+        if (!tracking && !locked) return;
+        const finalDx = dx;
+        tracking = false;
+        locked = false;
+        row.classList.remove('is-dragging', 'is-swiping-left');
+        card.style.transform = '';
+        if (finalDx <= -64) {
+          openDeleteFlowConfirmSheet(flowId);
+        }
+      };
+
+      row.addEventListener('touchstart', (e) => onStart(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+      row.addEventListener('touchmove', (e) => onMove(e.touches[0].clientX, e.touches[0].clientY, () => e.stopPropagation()), { passive: true });
+      row.addEventListener('touchend', onEnd);
+      row.addEventListener('touchcancel', onEnd);
+    });
   }
 
   /** 开启自定义数量 X 的任务：点击弹出极速数字录入抽屉（带 4 个快捷胶囊 + 实时能量预览） */
@@ -2527,10 +2643,176 @@
     });
   }
 
+  /** 点击右上角风格图标展开：4 套主题大卡片选择 + 每次打开随机切换风格开关 */
+  function openThemePickerSheet() {
+    soundEngine.playTap(store.currentTheme);
+    const THEME_LIST = [
+      { id: 'theme-clay', name: '液态玻璃', desc: '柔彩多巴胺 · iOS 26 镜面质感' },
+      { id: 'theme-pixel', name: '复古掌机', desc: '硬核像素 · 街机按键几何' },
+      { id: 'theme-notion', name: '瑞士手账', desc: '暖白纸感 · 极简杂志排版' },
+      { id: 'theme-cyber', name: '暗夜舱', desc: 'OLED 深空 · 霓虹流体 HUD' }
+    ];
+
+    const renderPicker = () => {
+      const cur = store.currentTheme;
+      const randomOn = Boolean(store.settings['random-theme-on-open']);
+      const cardsHtml = THEME_LIST.map((t) => {
+        const meta = THEME_META[t.id];
+        const selected = t.id === cur;
+        return `
+          <button type="button" class="theme-card-opt ${selected ? 'is-selected' : ''}" data-pick-theme="${t.id}">
+            ${selected ? '<span class="theme-card-check">✓</span>' : ''}
+            <img class="theme-card-thumb" src="${meta.jarImg}" alt="${t.name}" />
+            <div class="theme-card-name">${t.name}</div>
+            <div class="theme-card-desc">${t.desc}</div>
+          </button>
+        `;
+      }).join('');
+
+      const html = `
+        <div class="theme-picker-grid">${cardsHtml}</div>
+        <div class="toggle-row" id="toggle-random-theme-row" role="button" tabindex="0">
+          <div class="toggle-row-left">
+            <div class="squircle-icon">${IconKit.renderIcon('sparkles', { size: 18, colored: true })}</div>
+            <div>
+              <div class="toggle-row-title">每次打开随机切换风格</div>
+              <div class="toggle-row-sub">每次冷启动自动换一套新皮肤，保持新鲜感</div>
+            </div>
+          </div>
+          <div class="ios-switch ${randomOn ? 'is-on' : ''}" id="sw-random-theme"></div>
+        </div>
+        <div class="sheet-btn-row">
+          <button class="sheet-btn is-primary" type="button" id="btn-roll-random-theme">${IconKit.renderIcon('palette', { size: 16 })}<span>立即随机换一套</span></button>
+        </div>
+      `;
+
+      openSheet('外观与风格切换', html, (body) => {
+        body.querySelectorAll('[data-pick-theme]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const next = btn.dataset.pickTheme;
+            if (next === store.currentTheme) return;
+            switchThemeWithRipple(next, e);
+            setTimeout(renderPicker, 60);
+          });
+        });
+
+        body.querySelector('#toggle-random-theme-row').addEventListener('click', () => {
+          const next = !store.settings['random-theme-on-open'];
+          store.updateSettings({ 'random-theme-on-open': next });
+          body.querySelector('#sw-random-theme').classList.toggle('is-on', next);
+          soundEngine.playTap(store.currentTheme);
+          showToast(next ? '已开启：每次打开自动随机风格' : '已关闭：固定使用当前风格', { icon: 'sparkles' });
+        });
+
+        body.querySelector('#btn-roll-random-theme').addEventListener('click', (e) => {
+          const others = THEME_LIST.map((x) => x.id).filter((id) => id !== store.currentTheme);
+          const picked = others[Math.floor(Math.random() * others.length)];
+          switchThemeWithRipple(picked, e);
+          showToast(`随机抽中：${THEME_META[picked].label}`, { icon: THEME_META[picked].icon });
+          setTimeout(renderPicker, 60);
+        });
+      });
+    };
+
+    renderPicker();
+  }
+
+  /** 桌面 PWA 首次打开 1 秒粘贴 #init= 链接完成云同步与个人预设导入 */
+  function openQuickPasteInitSheet() {
+    soundEngine.playTap(store.currentTheme);
+
+    const applyPastedInit = (rawText) => {
+      const parsed = CloudSync.parseSmartPaste(rawText);
+      if (!parsed.matchedCount && !parsed.initPreset) {
+        showToast('未识别到有效的 #init= 链接或 Supabase 配置', { icon: 'alert', variant: 'danger' });
+        return;
+      }
+      if (parsed.endpoint && parsed.anonKey) {
+        CloudSync.saveConfig({
+          endpoint: parsed.endpoint,
+          anonKey: parsed.anonKey,
+          username: parsed.username || 'my-can',
+          pin: parsed.pin || '888888',
+          autoSync: true,
+          lastSyncAt: null
+        });
+      }
+      closeSheet();
+      const bar = document.getElementById('install-guide-bar');
+      if (bar) bar.classList.add('is-hidden');
+
+      const preset = parsed.initPreset || {};
+      const fallbackApply = () => {
+        if (parsed.initPreset) {
+          store.applyPersonalPreset(preset);
+          if (CloudSync.isConfigured()) {
+            CloudSync.pushSnapshot(store.getBackupObject()).catch(() => {});
+          }
+        }
+        soundEngine.playFanfare(store.currentTheme);
+        showToast('已导入个人配置与预设，桌面模式已就绪！', { icon: 'sparkles', duration: 3400 });
+      };
+
+      if (CloudSync.isConfigured() && !preset.force) {
+        showToast('已识别配置，正在从云端恢复最新进度...', { icon: 'sparkles', duration: 2600 });
+        CloudSync.pullSnapshot()
+          .then((row) => {
+            store.applyBackupObject(row.payload);
+            soundEngine.playFanfare(store.currentTheme);
+            showToast('已同步云端最新数据，桌面 App 就绪！', { icon: 'check-circle', duration: 3200 });
+          })
+          .catch(fallbackApply);
+      } else {
+        fallbackApply();
+      }
+    };
+
+    const html = `
+      <div class="pwa-tip-card">
+        <div>${IconKit.renderIcon('sparkles', { size: 18, colored: true })}</div>
+        <div>
+          <strong>为什么桌面图标需要粘贴一次？</strong>
+          <span>iOS 规定桌面图标与 Safari 的本地存储相互隔离。只需在这里粘贴一次你的 <code>#init=</code> 链接，以后打开桌面图标就会永久自动云同步，无需再粘。</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="pwa-init-paste-input">粘贴你的个人 #init= 专属链接</label>
+        <textarea class="form-input" id="pwa-init-paste-input" rows="3" placeholder="粘贴整条 #init=... 专属初始化链接"></textarea>
+      </div>
+      <div class="sheet-btn-row">
+        <button class="sheet-btn is-ghost" type="button" id="btn-read-clipboard-init">读取剪贴板</button>
+        <button class="sheet-btn is-primary" type="button" id="btn-apply-pwa-init">立即导入并同步</button>
+      </div>
+    `;
+
+    openSheet('桌面 App 一键恢复配置', html, (body) => {
+      const input = body.querySelector('#pwa-init-paste-input');
+      body.querySelector('#btn-read-clipboard-init').addEventListener('click', async () => {
+        soundEngine.playTap(store.currentTheme);
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            const clip = await navigator.clipboard.readText();
+            if (clip) {
+              input.value = clip;
+              applyPastedInit(clip);
+              return;
+            }
+          }
+        } catch (_) {}
+        showToast('请长按上方输入框手动粘贴链接', { icon: 'alert' });
+        input.focus();
+      });
+      body.querySelector('#btn-apply-pwa-init').addEventListener('click', () => {
+        applyPastedInit(input.value);
+      });
+    });
+  }
+
   function openSettingsSheet() {
     soundEngine.playTap(store.currentTheme);
     const soundOn = Boolean(store.settings['sound-enabled']);
     const hapticOn = Boolean(store.settings['haptics-enabled']);
+    const randomThemeOn = Boolean(store.settings['random-theme-on-open']);
     const cloudCfg = CloudSync.loadConfig();
     const cloudReady = CloudSync.isConfigured(cloudCfg);
     const isStandalone =
@@ -2538,7 +2820,7 @@
 
     const pwaTipHtml = isStandalone
       ? `<div class="pwa-tip-card"><div>${IconKit.renderIcon('phone', { size: 18, colored: true })}</div><div><strong>已进入 iOS 独立全屏模式</strong><span>离线秒开 + 联网自动更新 + 云端防丢保护已生效。</span></div></div>`
-      : `<div class="pwa-tip-card"><div>${IconKit.renderIcon('phone', { size: 18, colored: true })}</div><div><strong>长期使用建议添加到主屏幕</strong><span>在 Safari 点击底部「分享」→「添加到主屏幕」，即可全屏无地址栏长期运行。</span></div></div>`;
+      : `<div class="pwa-tip-card"><div>${IconKit.renderIcon('phone', { size: 18, colored: true })}</div><div><strong>长期使用建议添加到主屏幕</strong><span>在 Safari 点击底部「分享」→「添加到主屏幕」，首次打开桌面图标后粘贴一次 #init= 链接即可永久同步。</span></div></div>`;
 
     const html = `
       ${pwaTipHtml}
@@ -2561,6 +2843,16 @@
           </div>
         </div>
         <div class="ios-switch ${hapticOn ? 'is-on' : ''}" id="sw-haptic"></div>
+      </div>
+      <div class="toggle-row" id="toggle-settings-random-theme" role="button" tabindex="0">
+        <div class="toggle-row-left">
+          <div class="squircle-icon">${IconKit.renderIcon('palette', { size: 18, colored: true })}</div>
+          <div>
+            <div class="toggle-row-title">每次打开随机切换风格</div>
+            <div class="toggle-row-sub">4 套主题轮换惊喜，右上角调色板可随时手选</div>
+          </div>
+        </div>
+        <div class="ios-switch ${randomThemeOn ? 'is-on' : ''}" id="sw-settings-random-theme"></div>
       </div>
 
       <div class="sheet-section-title">
@@ -2610,6 +2902,13 @@
         store.updateSettings({ 'haptics-enabled': next });
         body.querySelector('#sw-haptic').classList.toggle('is-on', next);
         if (next) soundEngine.haptic();
+      });
+
+      body.querySelector('#toggle-settings-random-theme').addEventListener('click', () => {
+        const next = !store.settings['random-theme-on-open'];
+        store.updateSettings({ 'random-theme-on-open': next });
+        body.querySelector('#sw-settings-random-theme').classList.toggle('is-on', next);
+        soundEngine.playTap(store.currentTheme);
       });
 
       body.querySelector('#btn-open-cloud-sync').addEventListener('click', openCloudSyncSheet);
@@ -2852,6 +3151,20 @@
       window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     const dismissed = localStorage.getItem('energy-can-install-dismissed') === '1';
 
+    if (isStandalone && !CloudSync.isConfigured()) {
+      bar.classList.remove('is-hidden');
+      bar.classList.add('is-pwa-init');
+      bar.innerHTML = `
+        <div class="install-guide-left">
+          ${IconKit.renderIcon('sparkles', { size: 16, colored: true })}
+          <span>刚添加到桌面？点此粘贴 <strong>#init=</strong> 链接 1 秒恢复个人配置</span>
+        </div>
+        <button class="install-guide-cta" type="button" id="btn-pwa-paste-init">粘贴导入</button>
+      `;
+      bar.addEventListener('click', openQuickPasteInitSheet);
+      return;
+    }
+
     if (isIOS && !isStandalone && !dismissed) {
       bar.classList.remove('is-hidden');
     }
@@ -2892,17 +3205,8 @@
       });
     }
 
-    document.getElementById('btn-theme-cycle').addEventListener('click', (e) => {
-      const order = ['theme-clay', 'theme-pixel', 'theme-notion', 'theme-cyber'];
-      const next = order[(order.indexOf(store.currentTheme) + 1) % order.length];
-      switchThemeWithRipple(next, e);
-      showToast(`已切换风格：${THEME_META[next].label}`, { icon: THEME_META[next].icon });
-    });
-
-    document.querySelectorAll('.theme-pill').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        switchThemeWithRipple(btn.dataset.theme, e);
-      });
+    document.getElementById('btn-theme-cycle').addEventListener('click', () => {
+      openThemePickerSheet();
     });
 
     // 能量罐头增强物理交互：戳玻璃起涟漪 + 拖拽晃动蓄气压 + 双击气泡爆发 + 陀螺仪/摇一摇授权
@@ -3167,6 +3471,16 @@
     const importedSync = CloudSync && CloudSync.tryImportFromUrlHash ? CloudSync.tryImportFromUrlHash() : { imported: false };
     if (importedSync.imported) {
       updateSyncDot(navigator.onLine ? 'syncing' : 'offline');
+    }
+
+    const explicitInitTheme = importedSync.imported && importedSync.preset && importedSync.preset.theme;
+    if (store.settings['random-theme-on-open'] && !explicitInitTheme) {
+      const allThemes = ['theme-clay', 'theme-pixel', 'theme-notion', 'theme-cyber'];
+      const candidates = allThemes.filter((t) => t !== store.currentTheme);
+      const randomPick = candidates[Math.floor(Math.random() * candidates.length)];
+      if (randomPick) {
+        store.currentTheme = randomPick;
+      }
     }
 
     bindGlobalEvents();
