@@ -1860,13 +1860,43 @@
       return;
     }
 
-    soundEngine.playSpend(store.currentTheme, res.isOverdraft);
-    if (jarView) jarView.drain(14);
-    launchDrainOrbs(triggerEvent);
+    // 高压液压挤压 + 破口液柱喷射三段式大招！
+    soundEngine.playSqueezeEject(store.currentTheme, res.isOverdraft);
 
-    if (res.isOverdraft) {
-      triggerScreenShake(true);
+    const jarEl = document.getElementById('jar-visual-wrap');
+    const jarRect = jarEl && currentTab === 'home' ? jarEl.getBoundingClientRect() : null;
+    const originX = jarRect ? jarRect.left + jarRect.width / 2 : window.innerWidth / 2;
+    const originY = jarRect ? jarRect.top + jarRect.height * 0.42 : 160;
+
+    const srcRect =
+      triggerEvent && triggerEvent.target && triggerEvent.target.getBoundingClientRect
+        ? triggerEvent.target.getBoundingClientRect()
+        : null;
+    const targetX = srcRect ? srcRect.left + srcRect.width / 2 : window.innerWidth / 2;
+    const targetY = srcRect ? srcRect.top + srcRect.height / 2 : window.innerHeight * 0.62;
+
+    const jetPalette =
+      store.currentTheme === 'theme-cyber'
+        ? ['#00F5D4', '#9B5DE5', '#38BDF8', '#FFFFFF']
+        : store.currentTheme === 'theme-notion'
+        ? ['#E07A5F', '#C84B31', '#F59E0B', '#FFFFFF']
+        : ['#FF6B35', '#FF9A62', '#F59E0B', '#FFFFFF'];
+
+    const fireJetBurst = () => {
+      triggerScreenShake(res.isOverdraft);
+      if (particleFx) {
+        particleFx.liquidJet(originX, originY, targetX, targetY, jetPalette, res.isOverdraft);
+      }
+      launchDrainOrbs(triggerEvent);
+    };
+
+    if (jarView && currentTab === 'home') {
+      jarView.squeezeEject({ isOverdraft: res.isOverdraft, onBurst: fireJetBurst });
+    } else {
+      if (jarView) jarView.squeezeEject({ isOverdraft: res.isOverdraft });
+      setTimeout(fireJetBurst, 90);
     }
+
     if (triggerEvent) {
       spawnFloatingDelta(triggerEvent, `-${res.actualCost}`, true);
       pulseCardFeedback(triggerEvent);
@@ -1880,13 +1910,13 @@
         duration: 3400
       });
     } else {
-      showToast(`兑换成功，消耗 ${res.actualCost} 能量`, { icon: 'gift', allowUndo: true });
+      showToast(`高压释放！消耗 ${res.actualCost} 能量兑换「${res.reward.title}」`, { icon: 'gift', allowUndo: true });
     }
 
-    // 弹出 Flighty 风格心愿核销撕票仪式
+    // 等高压液柱喷射大秀完整展示后弹出心愿撕票核销券
     setTimeout(() => {
       showRedeemTicketModal(res.reward, res.actualCost, res.isOverdraft);
-    }, 240);
+    }, 520);
 
     celebrateBadges(res.newBadges);
   }
@@ -3072,14 +3102,15 @@
     }
   }
 
-  /** 启用 iPhone 陀螺仪倾斜联动液面 */
+  /** 启用 iPhone 陀螺仪重力左右摇摆（罐体钟摆 + 液体浅水波实时联动） */
   function enableGyroIfAvailable() {
     if (gyroEnabled || typeof DeviceOrientationEvent === 'undefined') return;
     const attach = () => {
       gyroEnabled = true;
       window.addEventListener('deviceorientation', (ev) => {
         if (typeof ev.gamma === 'number' && jarView) {
-          jarView.setGyroTilt((ev.gamma / 90) * 0.14);
+          const clampedGamma = Math.max(-50, Math.min(50, ev.gamma));
+          jarView.setGyroTilt((clampedGamma / 50) * 0.28);
         }
       });
     };
@@ -3094,25 +3125,33 @@
     }
   }
 
-  /** 启用 iPhone 真·摇一摇加速度计：晃动手机汽水起泡，摇满气压爆发彩带 */
+  /** 启用 iPhone 真·加速度计物理摇晃：轻晃即驱动流体荡漾，剧烈摇晃碳酸喷发 */
   function enableMotionShakeIfAvailable() {
     if (shakeEnabled || typeof DeviceMotionEvent === 'undefined') return;
     let lastShakeTs = 0;
+    let lastImpulseTs = 0;
 
     const attach = () => {
       shakeEnabled = true;
       window.addEventListener('devicemotion', (ev) => {
         if (currentTab !== 'home' || !jarView) return;
-        const acc = ev.accelerationIncludingGravity;
-        if (!acc) return;
-        const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
-        if (mag > 22) {
-          const now = Date.now();
-          if (now - lastShakeTs > 220) {
+        const pureAcc = ev.acceleration;
+        const gAcc = ev.accelerationIncludingGravity;
+        const now = Date.now();
+
+        if (pureAcc && typeof pureAcc.x === 'number' && Math.abs(pureAcc.x) > 1.8 && now - lastImpulseTs > 60) {
+          lastImpulseTs = now;
+          jarView.applyLateralImpulse(pureAcc.x * 0.65);
+        }
+
+        if (!gAcc) return;
+        const mag = Math.hypot(gAcc.x || 0, gAcc.y || 0, gAcc.z || 0);
+        if (mag > 20) {
+          if (now - lastShakeTs > 200) {
             lastShakeTs = now;
             soundEngine.playFizz(store.currentTheme);
             soundEngine.haptic();
-            const burst = jarView.addShakeEnergy(26);
+            const burst = jarView.addShakeEnergy(24, pureAcc ? pureAcc.x : gAcc.x);
             if (burst) {
               soundEngine.playCritImpact(store.currentTheme);
               triggerScreenShake(false);
@@ -3265,6 +3304,25 @@
     };
     jarWrap.addEventListener('pointerup', resetJarTilt);
     jarWrap.addEventListener('pointercancel', resetJarTilt);
+
+    jarWrap.addEventListener('mousemove', (e) => {
+      if (jarDragStartX !== null || !jarView) return;
+      const rect = jarWrap.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      jarView.setGyroTilt(nx * 0.2);
+    });
+    jarWrap.addEventListener('mouseleave', () => {
+      if (jarView && !gyroEnabled) jarView.setGyroTilt(0);
+    });
+
+    document.addEventListener(
+      'pointerdown',
+      () => {
+        enableGyroIfAvailable();
+        enableMotionShakeIfAvailable();
+      },
+      { once: true, passive: true }
+    );
 
     // 主视图左右滑屏切换页面（避开滑架、罐头、英雄卡与列表滑卡区域）
     const mainEl = document.getElementById('app-main');

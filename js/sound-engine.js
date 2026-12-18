@@ -248,22 +248,55 @@
       });
     }
 
+    /** 兑换心愿消耗（高压液压挤压蓄压 + 破口喷射水柱声 + 三连重击触感） */
+    playSqueezeEject(theme, isOverdraft) {
+      this.haptic();
+      // Stage 1 (0~130ms): 液压挤压蓄压低频声
+      this.playTone({ freq: 110, endFreq: 210, duration: 0.13, type: 'sine', gain: 0.11, delay: 0 });
+      this.playNoise({ duration: 0.11, filterFreq: 900, endFilterFreq: 2200, Q: 2.2, gain: 0.045, delay: 0.01 });
+
+      // Stage 2 (135ms): 高压破口喷射！
+      setTimeout(() => {
+        this.hapticPattern(isOverdraft ? 'alarm' : 'heavy');
+      }, 135);
+
+      if (isOverdraft) {
+        this.playTone({ freq: 240, endFreq: 75, duration: 0.26, type: 'sawtooth', gain: 0.11, delay: 0.135 });
+        this.playNoise({ duration: 0.24, filterFreq: 4200, endFilterFreq: 680, Q: 1.0, gain: 0.11, delay: 0.135 });
+        return;
+      }
+
+      if (theme === 'theme-pixel') {
+        this.playTone({ freq: 780, endFreq: 220, duration: 0.18, type: 'square', gain: 0.075, delay: 0.135 });
+        this.playNoise({ duration: 0.16, filterFreq: 3200, endFilterFreq: 900, Q: 1.2, gain: 0.07, delay: 0.14 });
+        return;
+      }
+
+      // 高压液柱“噗呲—咻！”喷射 + 低频冲击 + 水花飞溅
+      this.playTone({ freq: 180, endFreq: 52, duration: 0.18, type: 'sine', gain: 0.15, delay: 0.135 });
+      this.playNoise({
+        duration: 0.24,
+        filterFreq: 5600,
+        endFilterFreq: 1100,
+        Q: 0.9,
+        filterType: 'bandpass',
+        gain: 0.11,
+        delay: 0.135
+      });
+      this.playNoise({
+        duration: 0.16,
+        filterFreq: 6400,
+        endFilterFreq: 2400,
+        Q: 1.4,
+        filterType: 'highpass',
+        gain: 0.048,
+        delay: 0.22
+      });
+    }
+
     /** 兑换心愿消耗（反向能量抽离下滑音） */
     playSpend(theme, isOverdraft) {
-      this.hapticPattern(isOverdraft ? 'alarm' : 'double');
-      if (isOverdraft) {
-        this.playOverdraftTrip();
-        return;
-      }
-      if (theme === 'theme-pixel') {
-        this.playTone({ freq: 659.25, duration: 0.07, type: 'square', gain: 0.055, delay: 0 });
-        this.playTone({ freq: 440, duration: 0.12, type: 'square', gain: 0.055, delay: 0.065 });
-        return;
-      }
-      // 柔和的液体抽出下滑 + 轻盈落地
-      this.playTone({ freq: 640, endFreq: 310, duration: 0.18, type: 'sine', gain: 0.09, delay: 0 });
-      this.playNoise({ duration: 0.14, filterFreq: 2400, endFilterFreq: 700, Q: 1.6, gain: 0.038, delay: 0.02 });
-      this.playTone({ freq: 440, endFreq: 523.25, duration: 0.12, type: 'triangle', gain: 0.065, delay: 0.12 });
+      this.playSqueezeEject(theme, isOverdraft);
     }
 
     /** 拉闸透支滑块拖动时的阻尼警报声 */
