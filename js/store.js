@@ -304,7 +304,7 @@
       this.listeners.forEach((fn) => fn(this));
     }
 
-    saveToLocal(skipCloud) {
+    saveToLocal(skipCloud, immediateCloud) {
       writeStorage(STORAGE_KEYS.USER_ASSETS, this.userAssets);
       writeStorage(STORAGE_KEYS.TASK_LIST, this.taskList);
       writeStorage(STORAGE_KEYS.REWARD_LIST, this.rewardList);
@@ -317,18 +317,22 @@
       this.notify();
 
       if (!skipCloud) {
-        this.scheduleAutoCloudSync();
+        this.scheduleAutoCloudSync(Boolean(immediateCloud));
       }
     }
 
-    scheduleAutoCloudSync() {
+    scheduleAutoCloudSync(immediate) {
       if (!global.EnergyCan || !global.EnergyCan.CloudSync) return;
       const cfg = global.EnergyCan.CloudSync.loadConfig();
       if (!cfg.autoSync || !global.EnergyCan.CloudSync.isConfigured(cfg)) return;
       clearTimeout(this.autoSyncTimer);
-      this.autoSyncTimer = setTimeout(() => {
+      if (immediate) {
         global.EnergyCan.CloudSync.pushSnapshot(this.getBackupObject()).catch(() => {});
-      }, 1800);
+      } else {
+        this.autoSyncTimer = setTimeout(() => {
+          global.EnergyCan.CloudSync.pushSnapshot(this.getBackupObject()).catch(() => {});
+        }, 1200);
+      }
     }
 
     createSnapshot() {
@@ -492,6 +496,7 @@
         'flow-id': 'f-' + now + '-' + Math.floor(Math.random() * 1000),
         type: 'earn',
         amount: finalScore,
+        qty: actualQty,
         'ref-id': taskId,
         title: hasBonus ? `${qtyTitle}（连胜加成）` : qtyTitle,
         timestamp: now
@@ -703,7 +708,28 @@
       this.saveToLocal();
     }
 
-    /** 删除单条流水记录并自动回退对应能量 */
+    /** 根据剩余流水重算某个任务的自然日连胜与最近打卡时间 */
+    recalcTaskStreakFromFlow(task) {
+      const taskId = task['task-id'];
+      const records = (this.transactionFlow || [])
+        .filter((f) => f.type === 'earn' && f['ref-id'] === taskId && f.timestamp)
+        .sort((a, b) => a.timestamp - b.timestamp);
+      if (records.length === 0) {
+        task['streak-days'] = 0;
+        task['last-record-time'] = null;
+        return;
+      }
+      let streak = 0;
+      let lastTs = null;
+      records.forEach((rec) => {
+        streak = global.EnergyCan.TimeFormatter.computeNextStreak(streak, lastTs, rec.timestamp);
+        lastTs = rec.timestamp;
+      });
+      task['streak-days'] = streak;
+      task['last-record-time'] = lastTs;
+    }
+
+    /** 删除单条流水记录并全链路回退能量、任务累计量、关联里程碑与连胜天数 */
     deleteFlowItem(flowId) {
       const idx = (this.transactionFlow || []).findIndex((f) => f['flow-id'] === flowId);
       if (idx < 0) return { success: false };
@@ -715,12 +741,42 @@
       if (removed.type === 'earn') {
         this.userAssets['total-points'] -= absAmt;
         this.userAssets['history-earned'] = Math.max(0, (Number(this.userAssets['history-earned']) || 0) - absAmt);
+
+        const task = removed['ref-id'] ? this.taskList.find((t) => t['task-id'] === removed['ref-id']) : null;
+        if (task) {
+          let rollbackQty = Number(removed.qty);
+          if (!rollbackQty || rollbackQty <= 0) {
+            const numMatch = String(removed.title || '').match(/(\d+(?:\.\d+)?)\s*(?:公里|km|个|层|分钟|ml|次)/i);
+            if (numMatch) {
+              rollbackQty = Number(numMatch[1]);
+            } else {
+              const base = Math.max(1, Number(task['base-score']) || 1);
+              const step = Math.max(0.1, Number(task['step-amount']) || 1);
+              rollbackQty = Math.round(((absAmt / base) * step) * 10) / 10;
+            }
+          }
+          task['total-quantity'] = Math.max(0, Math.round(((Number(task['total-quantity']) || 0) - rollbackQty) * 10) / 10);
+
+          // 同步回退关联里程碑进度
+          this.milestoneList.forEach((m) => {
+            if (m['linked-task-id'] !== task['task-id']) return;
+            const nextVal = Math.max(0, Math.round(((Number(m['current-value']) || 0) - rollbackQty) * 10) / 10);
+            m['current-value'] = nextVal;
+            if (nextVal < m['target-value']) {
+              m['completed-at'] = null;
+            }
+          });
+
+          // 重算该任务的连胜天数与最近打卡时间
+          this.recalcTaskStreakFromFlow(task);
+        }
       } else if (removed.type === 'spend') {
         this.userAssets['total-points'] += absAmt;
       }
 
       this.userAssets['is-overdraft-active'] = this.userAssets['total-points'] < 0;
-      this.saveToLocal();
+      // 删除后立即推送云端，防止用户立刻划掉 App 重开导致旧云端数据覆盖回来
+      this.saveToLocal(false, true);
       return { success: true, removed, absAmt };
     }
 

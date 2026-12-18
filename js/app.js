@@ -700,9 +700,12 @@
     if (shell) shell.classList.toggle('is-overdraft-mode', isOverdraft);
 
     const meta = THEME_META[store.currentTheme] || THEME_META['theme-clay'];
+    const pageBg = isOverdraft ? '#FEE2E2' : meta.color;
+    html.style.backgroundColor = pageBg;
+    if (document.body) document.body.style.backgroundColor = pageBg;
     const metaThemeEl = document.getElementById('meta-theme-color');
     if (metaThemeEl) {
-      metaThemeEl.setAttribute('content', isOverdraft ? '#FEE2E2' : meta.color);
+      metaThemeEl.setAttribute('content', pageBg);
     }
     const themeIconEl = document.getElementById('header-theme-icon');
     if (themeIconEl) {
