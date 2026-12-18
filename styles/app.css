@@ -3983,3 +3983,62 @@ html.theme-cyber .celeb-card-3d {
   will-change: transform, opacity;
 }
 
+/* 9. 自定义数量 X 极速录入抽屉 */
+.qty-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.qty-preset-pill {
+  height: 44px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.16s var(--spring-ease);
+}
+
+.qty-preset-pill.is-selected {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+}
+
+.qty-big-input {
+  font-family: var(--font-display);
+  font-size: 24px !important;
+  font-weight: 900 !important;
+  text-align: center;
+  padding: 12px !important;
+}
+
+.qty-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-primary-soft);
+  margin-bottom: 6px;
+}
+
+.qty-preview-bar span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.qty-preview-bar strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--accent-primary);
+  font-variant-numeric: tabular-nums;
+}
+

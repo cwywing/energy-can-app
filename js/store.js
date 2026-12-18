@@ -447,7 +447,7 @@
       this.saveToLocal();
     }
 
-    commitTask(taskId) {
+    commitTask(taskId, customQty) {
       const task = this.taskList.find((t) => t['task-id'] === taskId);
       if (!task) return { success: false, msg: '找不到该任务' };
 
@@ -461,16 +461,17 @@
         now
       );
 
-      const finalScore = global.EnergyCan.DynamicPricing.calculateStreakBonus(
-        task['base-score'],
-        nextStreak
-      );
-      const hasBonus = finalScore > task['base-score'];
-      const stepAmount = Math.max(1, Number(task['step-amount']) || 1);
+      const defaultStep = Math.max(0.1, Number(task['step-amount']) || 1);
+      const parsedCustom = customQty !== undefined && customQty !== null ? Number(customQty) : null;
+      const actualQty = parsedCustom && parsedCustom > 0 ? Math.round(parsedCustom * 10) / 10 : defaultStep;
+      const scaledBase = Math.max(1, Math.round((actualQty / defaultStep) * (Number(task['base-score']) || 1)));
+
+      const finalScore = global.EnergyCan.DynamicPricing.calculateStreakBonus(scaledBase, nextStreak);
+      const hasBonus = finalScore > scaledBase;
 
       task['streak-days'] = nextStreak;
       task['last-record-time'] = now;
-      task['total-quantity'] = (Number(task['total-quantity']) || 0) + stepAmount;
+      task['total-quantity'] = Math.round(((Number(task['total-quantity']) || 0) + actualQty) * 10) / 10;
 
       this.userAssets['total-points'] += finalScore;
       this.userAssets['history-earned'] += finalScore;
@@ -484,16 +485,18 @@
         this.userAssets['is-overdraft-active'] = false;
       }
 
+      const unitLabel = task.unit || '次';
+      const qtyTitle = task['allow-custom-qty'] || parsedCustom ? `${task.title} ${actualQty}${unitLabel}` : task.title;
       this.transactionFlow.unshift({
         'flow-id': 'f-' + now + '-' + Math.floor(Math.random() * 1000),
         type: 'earn',
         amount: finalScore,
         'ref-id': taskId,
-        title: hasBonus ? `${task.title}（连胜加成）` : task.title,
+        title: hasBonus ? `${qtyTitle}（连胜加成）` : qtyTitle,
         timestamp: now
       });
 
-      const completedMilestones = this.advanceMilestonesForTask(taskId, stepAmount, now);
+      const completedMilestones = this.advanceMilestonesForTask(taskId, actualQty, now);
       const newBadges = global.EnergyCan.Achievements.evaluateAchievements(this);
       this.saveToLocal();
 
@@ -503,8 +506,8 @@
         finalScore,
         hasBonus,
         nextStreak,
-        stepAmount,
-        unit: task.unit || '次',
+        stepAmount: actualQty,
+        unit: unitLabel,
         totalQuantity: task['total-quantity'],
         debtCleared,
         newBadges,
@@ -578,11 +581,11 @@
       };
     }
 
-    upsertTask({ taskId, title, baseScore, icon, isQuick, unit, stepAmount }) {
+    upsertTask({ taskId, title, baseScore, icon, isQuick, unit, stepAmount, allowCustomQty }) {
       const cleanTitle = String(title || '').trim();
       const score = Math.max(1, Math.round(Number(baseScore) || 1));
       const cleanUnit = String(unit || '次').trim() || '次';
-      const step = Math.max(1, Math.round(Number(stepAmount) || 1));
+      const step = Math.max(0.1, Math.round((Number(stepAmount) || 1) * 10) / 10);
       if (!cleanTitle) return false;
 
       if (taskId) {
@@ -594,6 +597,7 @@
         target['is-quick'] = Boolean(isQuick);
         target.unit = cleanUnit;
         target['step-amount'] = step;
+        target['allow-custom-qty'] = Boolean(allowCustomQty);
       } else {
         this.taskList.unshift({
           'task-id': 't-' + Date.now(),
@@ -605,6 +609,7 @@
           'is-quick': Boolean(isQuick),
           unit: cleanUnit,
           'step-amount': step,
+          'allow-custom-qty': Boolean(allowCustomQty),
           'total-quantity': 0
         });
       }
@@ -835,6 +840,202 @@
         'visited-themes': [this.currentTheme]
       };
       this.saveToLocal();
+    }
+
+    /** 应用个人初始化预设（支持 presetName='personal' 或自定义数组/对象） */
+    applyPersonalPreset({ presetName, theme, tasks, rewards, milestones, fresh } = {}) {
+      this.lastUndoSnapshot = this.createSnapshot();
+
+      if (fresh || presetName === 'personal' || presetName === 'my') {
+        this.userAssets = {
+          'total-points': 0,
+          'history-earned': 0,
+          'is-overdraft-active': false,
+          'sealed-cans': 0,
+          'sealed-history': []
+        };
+        this.transactionFlow = [];
+        this.unlockedBadges = {};
+        this.badgeMeta = {
+          'has-cleared-debt': false,
+          'has-redeemed-inflated': false,
+          'visited-themes': [theme || this.currentTheme]
+        };
+      }
+
+      if (theme && ['theme-clay', 'theme-pixel', 'theme-notion', 'theme-cyber'].includes(theme)) {
+        this.currentTheme = theme;
+      }
+
+      // 内置个人精简预设：骑行 X 公里 + 俯卧撑 X 个 + 放纵餐 + 联动里程碑
+      if ((presetName === 'personal' || presetName === 'my') && !Array.isArray(tasks)) {
+        this.taskList = [
+          {
+            'task-id': 't-personal-bike',
+            title: '骑行',
+            'base-score': 10,
+            icon: 'bike',
+            'streak-days': 0,
+            'last-record-time': null,
+            'is-quick': true,
+            unit: '公里',
+            'step-amount': 1,
+            'allow-custom-qty': true,
+            'total-quantity': 0
+          },
+          {
+            'task-id': 't-personal-pushup',
+            title: '俯卧撑',
+            'base-score': 10,
+            icon: 'dumbbell',
+            'streak-days': 0,
+            'last-record-time': null,
+            'is-quick': true,
+            unit: '个',
+            'step-amount': 20,
+            'allow-custom-qty': true,
+            'total-quantity': 0
+          }
+        ];
+        this.rewardList = [
+          {
+            'reward-id': 'r-personal-feast',
+            title: '放纵餐',
+            'base-cost': 150,
+            icon: 'burger',
+            'redeem-count': 0,
+            'last-redeem-time': null
+          }
+        ];
+        this.milestoneList = [
+          {
+            'milestone-id': 'm-personal-bike-100',
+            title: '累计骑行 100 公里',
+            subtitle: '迎风出发，解锁百公里骑行勋章',
+            icon: 'bike',
+            'linked-task-id': 't-personal-bike',
+            'current-value': 0,
+            'target-value': 100,
+            unit: '公里',
+            'step-amount': 5,
+            'completed-at': null
+          },
+          {
+            'milestone-id': 'm-personal-pushup-1000',
+            title: '累计俯卧撑 1,000 个',
+            subtitle: '雕刻核心上肢力量',
+            icon: 'dumbbell',
+            'linked-task-id': 't-personal-pushup',
+            'current-value': 0,
+            'target-value': 1000,
+            unit: '个',
+            'step-amount': 20,
+            'completed-at': null
+          }
+        ];
+        this.saveToLocal(true);
+        return;
+      }
+
+      if (Array.isArray(tasks) && tasks.length > 0) {
+        const now = Date.now();
+        this.taskList = tasks.map((item, idx) => {
+          if (Array.isArray(item)) {
+            return {
+              'task-id': `t-init-${now}-${idx}`,
+              title: String(item[0] || '充能任务').trim(),
+              'base-score': Math.max(1, Math.round(Number(item[1]) || 10)),
+              icon: String(item[2] || 'bolt'),
+              'is-quick': item[3] !== 0 && item[3] !== false,
+              'step-amount': Math.max(0.1, Number(item[4]) || 1),
+              unit: String(item[5] || '次'),
+              'allow-custom-qty': Boolean(item[6]),
+              'streak-days': 0,
+              'last-record-time': null,
+              'total-quantity': 0
+            };
+          }
+          return Object.assign(
+            {
+              'task-id': `t-init-${now}-${idx}`,
+              title: '充能任务',
+              'base-score': 10,
+              icon: 'bolt',
+              'is-quick': true,
+              'step-amount': 1,
+              unit: '次',
+              'streak-days': 0,
+              'last-record-time': null,
+              'total-quantity': 0
+            },
+            item
+          );
+        });
+      }
+
+      if (Array.isArray(rewards) && rewards.length > 0) {
+        const now = Date.now();
+        this.rewardList = rewards.map((item, idx) => {
+          if (Array.isArray(item)) {
+            return {
+              'reward-id': `r-init-${now}-${idx}`,
+              title: String(item[0] || '心愿奖励').trim(),
+              'base-cost': Math.max(1, Math.round(Number(item[1]) || 60)),
+              icon: String(item[2] || 'gift'),
+              'redeem-count': 0,
+              'last-redeem-time': null
+            };
+          }
+          return Object.assign(
+            {
+              'reward-id': `r-init-${now}-${idx}`,
+              title: '心愿奖励',
+              'base-cost': 60,
+              icon: 'gift',
+              'redeem-count': 0,
+              'last-redeem-time': null
+            },
+            item
+          );
+        });
+      }
+
+      if (Array.isArray(milestones)) {
+        const now = Date.now();
+        this.milestoneList = milestones.map((item, idx) => {
+          if (Array.isArray(item)) {
+            return {
+              'milestone-id': `m-init-${now}-${idx}`,
+              title: String(item[0] || '累计目标').trim(),
+              'target-value': Math.max(1, Math.round(Number(item[1]) || 100)),
+              unit: String(item[2] || '次'),
+              icon: String(item[3] || 'trophy'),
+              subtitle: String(item[4] || ''),
+              'step-amount': Math.max(1, Math.round(Number(item[5]) || 1)),
+              'linked-task-id': null,
+              'current-value': 0,
+              'completed-at': null
+            };
+          }
+          return Object.assign(
+            {
+              'milestone-id': `m-init-${now}-${idx}`,
+              title: '累计目标',
+              subtitle: '',
+              icon: 'trophy',
+              'linked-task-id': null,
+              'current-value': 0,
+              'target-value': 100,
+              unit: '次',
+              'step-amount': 1,
+              'completed-at': null
+            },
+            item
+          );
+        });
+      }
+
+      this.saveToLocal(true);
     }
 
     /** 恢复内置演示数据 */

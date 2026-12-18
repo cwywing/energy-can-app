@@ -235,6 +235,35 @@ grant execute on function public.get_energy_vault(text) to anon, authenticated;`
     }
   }
 
+  function encodeBase64UrlJson(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    let binary = '';
+    bytes.forEach((b) => {
+      binary += String.fromCharCode(b);
+    });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeBase64UrlJson(b64Url) {
+    try {
+      let b64 = String(b64Url || '').replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getBaseAppUrl() {
+    if (global.location && global.location.protocol && global.location.protocol.startsWith('http')) {
+      return `${global.location.origin}${global.location.pathname}`;
+    }
+    return '';
+  }
+
   /** 生成换机直连链接（在新设备打开即可自动导入全部 4 项配置并同步） */
   function buildQuickConnectUrl(cfgOverride) {
     const c = cfgOverride ? saveConfig(cfgOverride) : loadConfig();
@@ -242,18 +271,152 @@ grant execute on function public.get_energy_vault(text) to anon, authenticated;`
       throw new Error('请先填写 Supabase 地址和 Anon Key');
     }
     const token = encodeSyncPayload(c);
-    const base =
-      global.location && global.location.protocol && global.location.protocol.startsWith('http')
-        ? `${global.location.origin}${global.location.pathname}`
-        : '';
-    return `${base}#sync=${token}`;
+    return `${getBaseAppUrl()}#sync=${token}`;
   }
 
-  /** 启动时检测 URL 是否带有 #sync= 直连配置，自动导入并清理地址栏 */
+  /**
+   * 生成本人专属初始化链接 (#init=...)：
+   * 打包 Supabase 云同步配置 + 个人预设任务/心愿/里程碑 + 默认主题
+   * 使用 Hash (#) 传递，绝不发送到服务器，导入后自动从地址栏清除
+   */
+  function buildPersonalInitUrl({ cloudCfg, theme, tasks, rewards, milestones, fresh = true, force = false } = {}) {
+    const c = cloudCfg ? saveConfig(cloudCfg) : loadConfig();
+    const payload = { v: 1 };
+
+    if (c && c.endpoint && c.anonKey) {
+      payload.s = {
+        e: normalizeEndpoint(c.endpoint),
+        k: String(c.anonKey).trim(),
+        u: String(c.username || 'my-can').trim(),
+        p: String(c.pin || '888888').trim()
+      };
+    }
+    if (theme) payload.t = theme;
+    if (fresh) payload.f = 1;
+    if (force) payload.force = 1;
+
+    if (Array.isArray(tasks)) {
+      payload.tk = tasks.map((t) => [
+        t.title,
+        Number(t['base-score']) || 10,
+        t.icon || 'bolt',
+        t['is-quick'] ? 1 : 0,
+        Number(t['step-amount']) || 1,
+        t.unit || '次',
+        t['allow-custom-qty'] ? 1 : 0
+      ]);
+    }
+    if (Array.isArray(rewards)) {
+      payload.rw = rewards.map((r) => [r.title, Number(r['base-cost']) || 60, r.icon || 'gift']);
+    }
+    if (Array.isArray(milestones)) {
+      payload.ms = milestones.map((m) => [
+        m.title,
+        Number(m['target-value']) || 100,
+        m.unit || '次',
+        m.icon || 'trophy',
+        m.subtitle || '',
+        Number(m['step-amount']) || 1
+      ]);
+    }
+
+    const token = encodeBase64UrlJson(payload);
+    return `${getBaseAppUrl()}#init=${token}`;
+  }
+
+  /** 解析 #init=... 或 ?init=...（同时支持 Base64URL 打包格式 & 手写 key=val&... 参数） */
+  function parseInitToken(rawToken) {
+    const token = String(rawToken || '').trim();
+    if (!token) return null;
+
+    const obj = decodeBase64UrlJson(token);
+    if (obj && typeof obj === 'object') {
+      const sync =
+        obj.s && obj.s.e && obj.s.k
+          ? {
+              endpoint: normalizeEndpoint(obj.s.e),
+              anonKey: String(obj.s.k).trim(),
+              username: String(obj.s.u || 'my-can').trim(),
+              pin: String(obj.s.p || '888888').trim()
+            }
+          : null;
+      return {
+        sync,
+        presetName: obj.preset || null,
+        theme: obj.t || obj.theme || null,
+        tasks: Array.isArray(obj.tk) ? obj.tk : Array.isArray(obj.tasks) ? obj.tasks : null,
+        rewards: Array.isArray(obj.rw) ? obj.rw : Array.isArray(obj.rewards) ? obj.rewards : null,
+        milestones: Array.isArray(obj.ms) ? obj.ms : Array.isArray(obj.milestones) ? obj.milestones : null,
+        fresh: Boolean(obj.f || obj.fresh),
+        force: Boolean(obj.force)
+      };
+    }
+
+    if (token.includes('=')) {
+      const params = new URLSearchParams(token);
+      const e = params.get('e') || params.get('endpoint') || params.get('url');
+      const k = params.get('k') || params.get('key') || params.get('anonKey');
+      const u = params.get('u') || params.get('user') || 'my-can';
+      const p = params.get('p') || params.get('pin') || '888888';
+      const theme = params.get('theme') || params.get('t') || null;
+      const presetName = params.get('preset') || null;
+      const fresh = params.get('fresh') === '1' || params.get('fresh') === 'true';
+      const force = params.get('force') === '1' || params.get('force') === 'true';
+      const sync = e && k ? { endpoint: normalizeEndpoint(e), anonKey: String(k).trim(), username: u, pin: p } : null;
+      if (sync || theme || fresh || presetName) {
+        return { sync, presetName, theme, tasks: null, rewards: null, milestones: null, fresh, force };
+      }
+    }
+
+    return null;
+  }
+
+  /** 启动时检测 URL 是否带有 #init= / ?init= / #sync= 直连配置，自动导入并清理地址栏 */
   function tryImportFromUrlHash() {
     try {
-      if (!global.location || !global.location.hash) return { imported: false };
-      const match = global.location.hash.match(/^#sync=([A-Za-z0-9_-]+)$/);
+      const hash = (global.location && global.location.hash) || '';
+      const search = (global.location && global.location.search) || '';
+
+      let initRaw = null;
+      const hashInitMatch = hash.match(/^#init=(.+)$/);
+      if (hashInitMatch) {
+        initRaw = decodeURIComponent(hashInitMatch[1]);
+      } else if (search) {
+        const sp = new URLSearchParams(search);
+        if (sp.has('init')) {
+          initRaw = sp.get('init');
+        } else if (sp.has('e') && sp.has('k')) {
+          initRaw = search.replace(/^\?/, '');
+        }
+      }
+
+      if (initRaw) {
+        const parsed = parseInitToken(initRaw);
+        if (parsed) {
+          let saved = null;
+          if (parsed.sync) {
+            saved = saveConfig({
+              endpoint: parsed.sync.endpoint,
+              anonKey: parsed.sync.anonKey,
+              username: parsed.sync.username,
+              pin: parsed.sync.pin,
+              autoSync: true,
+              lastSyncAt: null
+            });
+          }
+          if (global.history && global.history.replaceState) {
+            global.history.replaceState(null, '', global.location.pathname);
+          }
+          return {
+            imported: true,
+            mode: 'init',
+            config: saved,
+            preset: parsed
+          };
+        }
+      }
+
+      const match = hash.match(/^#sync=([A-Za-z0-9_-]+)$/);
       if (!match) return { imported: false };
       const decoded = decodeSyncPayload(match[1]);
       if (!decoded) return { imported: false };
@@ -268,7 +431,7 @@ grant execute on function public.get_energy_vault(text) to anon, authenticated;`
       if (global.history && global.history.replaceState) {
         global.history.replaceState(null, '', global.location.pathname + global.location.search);
       }
-      return { imported: true, config: saved };
+      return { imported: true, mode: 'sync', config: saved };
     } catch (_) {
       return { imported: false };
     }
@@ -502,6 +665,7 @@ grant execute on function public.get_energy_vault(text) to anon, authenticated;`
     normalizeEndpoint,
     parseSmartPaste,
     buildQuickConnectUrl,
+    buildPersonalInitUrl,
     tryImportFromUrlHash,
     testConnection,
     isConfigured,

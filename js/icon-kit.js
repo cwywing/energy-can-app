@@ -142,6 +142,10 @@
       tone: '#06B6D4',
       svg: '<path class="ic-tone" d="M12 3.5S6 10 6 14.2a6 6 0 0012 0C18 10 12 3.5 12 3.5z"/><path class="ic-stroke" d="M12 3.5S6 10 6 14.2a6 6 0 0012 0C18 10 12 3.5 12 3.5zM9.5 14.5a2.6 2.6 0 002.5 2.5"/>'
     },
+    bike: {
+      tone: '#0EA5E9',
+      svg: '<circle class="ic-tone" cx="6.5" cy="16.5" r="3.5"/><circle class="ic-tone" cx="17.5" cy="16.5" r="3.5"/><circle class="ic-stroke" cx="6.5" cy="16.5" r="3.5"/><circle class="ic-stroke" cx="17.5" cy="16.5" r="3.5"/><path class="ic-stroke" d="M6.5 16.5L10 9.5h4.5l3 7M10 9.5L8 6.5h2.2M12 16.5l-2-4.5h5.2"/>'
+    },
     run: {
       tone: '#10B981',
       svg: '<circle class="ic-tone" cx="15" cy="5.5" r="2"/><circle class="ic-stroke" cx="15" cy="5.5" r="2"/><path class="ic-stroke" d="M7 10.5l3.5-1.5 3.5 2 3-1.5M12 11l-2 4.5 3.5 2.5-1 3M10 15.5l-4 2"/>'
@@ -271,8 +275,8 @@
   };
 
   const TASK_ICON_IDS = [
-    'stairs', 'target', 'droplet', 'run', 'book', 'sunrise',
-    'meditate', 'dumbbell', 'salad', 'laptop', 'broom', 'music'
+    'bike', 'dumbbell', 'stairs', 'target', 'droplet', 'run',
+    'book', 'sunrise', 'meditate', 'salad', 'laptop', 'broom', 'music'
   ];
 
   const REWARD_ICON_IDS = [

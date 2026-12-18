@@ -22,6 +22,7 @@
 
   /** 不同任务图标对应的专属能量染料色（落入罐头时呈多色融合） */
   const ICON_ENERGY_COLORS = {
+    bike: '#0EA5E9',
     dumbbell: '#FF6B35',
     stairs: '#F59E0B',
     target: '#8B5CF6',
@@ -1567,8 +1568,93 @@
     container.innerHTML = html;
   }
 
-  function handleCommitTask(taskId, triggerEvent, isChargedHold) {
-    const res = store.commitTask(taskId);
+  /** 开启自定义数量 X 的任务：点击弹出极速数字录入抽屉（带 4 个快捷胶囊 + 实时能量预览） */
+  function openQuickQtySheet(task, triggerEvent) {
+    soundEngine.playTap(store.currentTheme);
+    const unit = task.unit || '次';
+    const defaultStep = Math.max(0.1, Number(task['step-amount']) || 1);
+    const baseScore = Number(task['base-score']) || 10;
+    const nextStreak = TimeFormatter.computeNextStreak(task['streak-days'], task['last-record-time']);
+
+    const presets =
+      unit.includes('公里') || unit.toLowerCase() === 'km'
+        ? [5, 10, 15, 20]
+        : defaultStep >= 10
+        ? [defaultStep, defaultStep * 1.5, defaultStep * 2, defaultStep * 3]
+        : [defaultStep, defaultStep * 2, defaultStep * 5, defaultStep * 10];
+
+    const calcPreview = (q) => {
+      const qty = Math.max(0.1, Number(q) || 0);
+      const scaled = Math.max(1, Math.round((qty / defaultStep) * baseScore));
+      return DynamicPricing.calculateStreakBonus(scaled, nextStreak);
+    };
+
+    const initialQty = presets[0];
+    const html = `
+      <div class="qty-preset-grid">
+        ${presets
+          .map(
+            (v, idx) =>
+              `<button type="button" class="qty-preset-pill ${idx === 0 ? 'is-selected' : ''}" data-qty-val="${v}">${v} ${escapeHtml(unit)}</button>`
+          )
+          .join('')}
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="input-quick-qty">自定义本次数量（${escapeHtml(unit)}）</label>
+        <input class="form-input qty-big-input" id="input-quick-qty" type="number" step="0.5" min="0.1" inputmode="decimal" value="${initialQty}" />
+      </div>
+      <div class="qty-preview-bar">
+        <span>换算标准：每 ${defaultStep} ${escapeHtml(unit)} = +${baseScore} 能量${nextStreak >= 3 ? '（含连胜 +10%）' : ''}</span>
+        <strong id="qty-energy-preview">+${calcPreview(initialQty)}</strong>
+      </div>
+      <div class="sheet-btn-row">
+        <button class="sheet-btn is-primary" type="button" id="btn-confirm-quick-qty">确认充能</button>
+      </div>
+    `;
+
+    openSheet(`${task.title} · 录入数量`, html, (body) => {
+      const input = body.querySelector('#input-quick-qty');
+      const previewEl = body.querySelector('#qty-energy-preview');
+      const refreshPreview = () => {
+        const val = Number(input.value);
+        previewEl.textContent = val > 0 ? `+${calcPreview(val)}` : '+0';
+      };
+
+      body.querySelectorAll('.qty-preset-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          soundEngine.playTap(store.currentTheme);
+          input.value = btn.dataset.qtyVal;
+          body.querySelectorAll('.qty-preset-pill').forEach((b) => b.classList.remove('is-selected'));
+          btn.classList.add('is-selected');
+          refreshPreview();
+        });
+      });
+
+      input.addEventListener('input', () => {
+        body.querySelectorAll('.qty-preset-pill').forEach((b) => b.classList.remove('is-selected'));
+        refreshPreview();
+      });
+
+      body.querySelector('#btn-confirm-quick-qty').addEventListener('click', () => {
+        const val = Number(input.value);
+        if (!val || val <= 0) {
+          showToast('请输入大于 0 的数量', { icon: 'alert' });
+          return;
+        }
+        closeSheet();
+        handleCommitTask(task['task-id'], triggerEvent, false, val);
+      });
+    });
+  }
+
+  function handleCommitTask(taskId, triggerEvent, isChargedHold, customQty) {
+    const targetTask = store.taskList.find((t) => t['task-id'] === taskId);
+    if (!targetTask) return;
+    if (targetTask['allow-custom-qty'] && !isChargedHold && (customQty === undefined || customQty === null)) {
+      openQuickQtySheet(targetTask, triggerEvent);
+      return;
+    }
+    const res = store.commitTask(taskId, customQty);
     if (!res.success) return;
 
     const combo = bumpCombo();
@@ -2005,6 +2091,7 @@
     const existing = taskId ? store.taskList.find((t) => t['task-id'] === taskId) : null;
     let selectedIcon = existing ? IconKit.resolveIconId(existing.icon, 'dumbbell') : IconKit.TASK_ICON_IDS[0];
     let isQuick = existing ? Boolean(existing['is-quick']) : true;
+    let allowCustomQty = existing ? Boolean(existing['allow-custom-qty']) : false;
 
     const html = `
       <div class="form-group">
@@ -2033,6 +2120,13 @@
           <input class="form-input" id="input-task-unit" type="text" maxlength="8" placeholder="个 / 层 / 分钟" value="${existing ? escapeHtml(existing.unit || '次') : '个'}" />
         </div>
       </div>
+      <div class="toggle-row" id="row-toggle-custom-qty" role="button" tabindex="0">
+        <div>
+          <div class="toggle-row-title">每次打卡输入自定义数量 X</div>
+          <div class="toggle-row-sub">适合骑行 X 公里、俯卧撑 X 个，按比例自动算分</div>
+        </div>
+        <div class="ios-switch ${allowCustomQty ? 'is-on' : ''}" id="switch-task-custom-qty"></div>
+      </div>
       <div class="toggle-row" id="row-toggle-quick" role="button" tabindex="0">
         <div>
           <div class="toggle-row-title">固定到首页一键充能</div>
@@ -2054,6 +2148,13 @@
           body.querySelectorAll('.emoji-option-btn').forEach((b) => b.classList.remove('is-selected'));
           btn.classList.add('is-selected');
         });
+      });
+
+      const swCustom = body.querySelector('#switch-task-custom-qty');
+      body.querySelector('#row-toggle-custom-qty').addEventListener('click', () => {
+        soundEngine.playTap(store.currentTheme);
+        allowCustomQty = !allowCustomQty;
+        swCustom.classList.toggle('is-on', allowCustomQty);
       });
 
       const sw = body.querySelector('#switch-task-quick');
@@ -2088,7 +2189,8 @@
           icon: selectedIcon,
           isQuick,
           stepAmount,
-          unit
+          unit,
+          allowCustomQty
         });
         soundEngine.playTap(store.currentTheme);
         closeSheet();
@@ -2247,6 +2349,9 @@
         <button class="sheet-btn is-ghost" type="button" id="btn-cloud-test">${IconKit.renderIcon('check-circle', { size: 15 })}<span>测试连接</span></button>
         <button class="sheet-btn is-ghost" type="button" id="btn-copy-quick-link">${IconKit.renderIcon('phone', { size: 15 })}<span>换机直连链接</span></button>
       </div>
+      <div class="sheet-btn-row" style="margin-top:8px;">
+        <button class="sheet-btn is-ghost" type="button" id="btn-copy-personal-init">${IconKit.renderIcon('sparkles', { size: 15 })}<span>复制个人初始化链接 (#init)</span></button>
+      </div>
     `;
 
     openSheet('云端同步 (Supabase 免费版)', html, (body) => {
@@ -2367,6 +2472,29 @@
           }
         } catch (err) {
           showToast(err.message || '请先填写地址和 Key', { icon: 'alert', variant: 'danger' });
+        }
+      });
+
+      body.querySelector('#btn-copy-personal-init').addEventListener('click', async () => {
+        const next = readAndSave();
+        try {
+          const initUrl = CloudSync.buildPersonalInitUrl({
+            cloudCfg: next,
+            theme: store.currentTheme,
+            tasks: store.taskList,
+            rewards: store.rewardList,
+            milestones: store.milestoneList,
+            fresh: true
+          });
+          const ok = await copyTextSafe(initUrl);
+          soundEngine.playTap(store.currentTheme);
+          if (ok) {
+            showToast('已复制个人 #init 初始化链接（含当前任务/心愿/云同步配置）', { icon: 'sparkles', duration: 3800 });
+          } else {
+            showBanner('个人初始化链接：' + initUrl, true);
+          }
+        } catch (err) {
+          showToast(err.message || '生成个人初始化链接失败', { icon: 'alert', variant: 'danger' });
         }
       });
 
@@ -3046,7 +3174,30 @@
     setupInstallGuideBar();
     renderAll();
 
-    if (importedSync.imported) {
+    if (importedSync.imported && importedSync.mode === 'init') {
+      const preset = importedSync.preset || {};
+      const applyLocalPreset = (alsoPush) => {
+        store.applyPersonalPreset(preset);
+        showToast('已载入你的个人初始化预设与配置！', { icon: 'sparkles', duration: 3400 });
+        if (alsoPush && CloudSync.isConfigured()) {
+          CloudSync.pushSnapshot(store.getBackupObject()).catch(() => {});
+        }
+      };
+
+      if (CloudSync.isConfigured() && !preset.force) {
+        showToast('检测到个人 #init 配置，正在同步云端数据...', { icon: 'sparkles', duration: 2800 });
+        CloudSync.pullSnapshot()
+          .then((row) => {
+            store.applyBackupObject(row.payload);
+            showToast('已连接云端并恢复你的最新进度', { icon: 'check-circle' });
+          })
+          .catch(() => {
+            applyLocalPreset(true);
+          });
+      } else {
+        applyLocalPreset(true);
+      }
+    } else if (importedSync.imported) {
       showToast('已导入换机云同步配置，正在拉取数据...', { icon: 'sparkles', duration: 3000 });
       CloudSync.pullSnapshot()
         .then((row) => {
