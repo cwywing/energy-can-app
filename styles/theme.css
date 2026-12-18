@@ -1,0 +1,206 @@
+/* ==========================================================================
+   能量罐头 (Energy Can) v3.0 — 旗舰三主题视觉系统
+   1. theme-clay   : iOS 26 液态玻璃 · 呼吸光晕 + 镜面高光 + 柔彩多巴胺
+   2. theme-pixel  : 复古掌机像素 · 点阵画布 + 硬核描边 + 高饱和街机色
+   3. theme-notion : 瑞士极简手账 · 暖白纸感 + 极细分割线 + 朱砂点缀
+   ========================================================================== */
+
+:root,
+html.theme-clay {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", "PingFang SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --bg-page: #F5F4F8;
+  --bg-mesh-1: rgba(255, 107, 53, 0.16);
+  --bg-mesh-2: rgba(0, 194, 209, 0.14);
+  --bg-mesh-3: rgba(167, 139, 250, 0.10);
+  --bg-surface: rgba(255, 255, 255, 0.84);
+  --bg-surface-solid: #FFFFFF;
+  --bg-surface-subtle: rgba(242, 241, 247, 0.82);
+  --bg-glass: rgba(255, 255, 255, 0.72);
+  --bg-dock: rgba(255, 255, 255, 0.68);
+  --bg-dock-active: rgba(255, 107, 53, 0.13);
+
+  --text-primary: #14151F;
+  --text-secondary: #5E6275;
+  --text-muted: #9397AB;
+
+  --accent-primary: #FF6B35;
+  --accent-primary-soft: rgba(255, 107, 53, 0.12);
+  --accent-secondary: #00B8C9;
+  --accent-secondary-soft: rgba(0, 184, 201, 0.12);
+  --accent-success: #10B981;
+  --accent-success-soft: rgba(16, 185, 129, 0.12);
+  --accent-warning: #F59E0B;
+  --accent-warning-soft: rgba(245, 158, 11, 0.14);
+  --accent-danger: #EF4444;
+  --accent-danger-soft: rgba(239, 68, 68, 0.12);
+
+  --border-width: 1px;
+  --border-color: rgba(255, 255, 255, 0.85);
+  --border-subtle: rgba(20, 21, 31, 0.06);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(20, 21, 31, 0.04);
+
+  --radius-card: 24px;
+  --radius-sm: 16px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 10px 30px -10px rgba(20, 21, 31, 0.08), 0 2px 6px rgba(20, 21, 31, 0.03), var(--glass-rim);
+  --shadow-floating: 0 14px 34px -8px rgba(20, 21, 31, 0.16), 0 2px 8px rgba(20, 21, 31, 0.05), inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+  --shadow-btn: 0 8px 18px -4px rgba(255, 107, 53, 0.36);
+
+  --spring-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --bounce-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --canvas-pattern: none;
+}
+
+/* 主题 2：复古掌机像素 */
+html.theme-pixel {
+  --font-sans: "PingFang SC", "SF Pro Text", -apple-system, sans-serif;
+  --font-display: ui-monospace, "SF Mono", "Menlo", monospace;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --bg-page: #F2F0E6;
+  --bg-mesh-1: rgba(255, 214, 0, 0.14);
+  --bg-mesh-2: rgba(59, 130, 246, 0.10);
+  --bg-mesh-3: rgba(255, 77, 109, 0.08);
+  --bg-surface: #FFFFFF;
+  --bg-surface-solid: #FFFFFF;
+  --bg-surface-subtle: #EAE6D7;
+  --bg-glass: #FFFDF7;
+  --bg-dock: #FFFFFF;
+  --bg-dock-active: #FFE042;
+
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --text-muted: #6B7280;
+
+  --accent-primary: #FF4D6D;
+  --accent-primary-soft: #FFE4E9;
+  --accent-secondary: #2563EB;
+  --accent-secondary-soft: #DBEAFE;
+  --accent-success: #16A34A;
+  --accent-success-soft: #DCFCE7;
+  --accent-warning: #D97706;
+  --accent-warning-soft: #FEF3C7;
+  --accent-danger: #DC2626;
+  --accent-danger-soft: #FEE2E2;
+
+  --border-width: 2px;
+  --border-color: #111827;
+  --border-subtle: #111827;
+  --glass-rim: none;
+
+  --radius-card: 10px;
+  --radius-sm: 6px;
+  --radius-pill: 8px;
+
+  --shadow-card: 3px 3px 0px #111827;
+  --shadow-floating: 4px 4px 0px #111827;
+  --shadow-btn: 2px 2px 0px #111827;
+
+  --spring-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --bounce-ease: cubic-bezier(0.3, 1.35, 0.5, 1);
+  --canvas-pattern: radial-gradient(rgba(17, 24, 39, 0.08) 1px, transparent 1px);
+}
+
+/* 主题 3：瑞士极简手账 */
+html.theme-notion {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --font-display: Georgia, "Songti SC", "STSong", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --bg-page: #FAF8F4;
+  --bg-mesh-1: rgba(217, 119, 87, 0.08);
+  --bg-mesh-2: rgba(120, 113, 108, 0.06);
+  --bg-mesh-3: transparent;
+  --bg-surface: #FFFFFF;
+  --bg-surface-solid: #FFFFFF;
+  --bg-surface-subtle: #F3EFE8;
+  --bg-glass: rgba(250, 248, 244, 0.88);
+  --bg-dock: rgba(255, 255, 255, 0.92);
+  --bg-dock-active: rgba(28, 25, 23, 0.07);
+
+  --text-primary: #1C1917;
+  --text-secondary: #57534E;
+  --text-muted: #A8A29E;
+
+  --accent-primary: #C84B31;
+  --accent-primary-soft: rgba(200, 75, 49, 0.09);
+  --accent-secondary: #2F6F5E;
+  --accent-secondary-soft: rgba(47, 111, 94, 0.10);
+  --accent-success: #2F6F5E;
+  --accent-success-soft: rgba(47, 111, 94, 0.10);
+  --accent-warning: #B45309;
+  --accent-warning-soft: rgba(180, 83, 9, 0.10);
+  --accent-danger: #B91C1C;
+  --accent-danger-soft: rgba(185, 28, 28, 0.09);
+
+  --border-width: 1px;
+  --border-color: #E7E2D9;
+  --border-subtle: #ECE7DF;
+  --glass-rim: none;
+
+  --radius-card: 18px;
+  --radius-sm: 12px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 2px 10px rgba(28, 25, 23, 0.035);
+  --shadow-floating: 0 12px 28px -8px rgba(28, 25, 23, 0.12), 0 0 0 1px #E7E2D9;
+  --shadow-btn: 0 4px 12px rgba(200, 75, 49, 0.22);
+
+  --spring-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --bounce-ease: cubic-bezier(0.32, 1.3, 0.5, 1);
+  --canvas-pattern: none;
+}
+
+/* 主题 4：暗夜霓虹驾驶舱 (OLED Midnight Spatial HUD) */
+html.theme-cyber {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+  --font-display: ui-monospace, "SF Mono", "Menlo", monospace;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --bg-page: #090B12;
+  --bg-mesh-1: rgba(0, 245, 212, 0.16);
+  --bg-mesh-2: rgba(155, 93, 229, 0.18);
+  --bg-mesh-3: rgba(241, 91, 181, 0.10);
+  --bg-surface: rgba(20, 24, 38, 0.84);
+  --bg-surface-solid: #141826;
+  --bg-surface-subtle: rgba(30, 36, 56, 0.85);
+  --bg-glass: rgba(18, 22, 36, 0.78);
+  --bg-dock: rgba(16, 20, 34, 0.84);
+  --bg-dock-active: rgba(0, 245, 212, 0.16);
+
+  --text-primary: #F3F6FF;
+  --text-secondary: #9AA5C4;
+  --text-muted: #626E91;
+
+  --accent-primary: #00F5D4;
+  --accent-primary-soft: rgba(0, 245, 212, 0.14);
+  --accent-secondary: #A78BFA;
+  --accent-secondary-soft: rgba(167, 139, 250, 0.15);
+  --accent-success: #34D399;
+  --accent-success-soft: rgba(52, 211, 153, 0.14);
+  --accent-warning: #FBBF24;
+  --accent-warning-soft: rgba(251, 191, 36, 0.15);
+  --accent-danger: #FB7185;
+  --accent-danger-soft: rgba(251, 113, 133, 0.16);
+
+  --border-width: 1px;
+  --border-color: rgba(0, 245, 212, 0.18);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+
+  --radius-card: 20px;
+  --radius-sm: 14px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 12px 30px -10px rgba(0, 0, 0, 0.65), var(--glass-rim);
+  --shadow-floating: 0 16px 38px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(0, 245, 212, 0.22);
+  --shadow-btn: 0 6px 20px -4px rgba(0, 245, 212, 0.42);
+
+  --spring-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --bounce-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --canvas-pattern: linear-gradient(rgba(0, 245, 212, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 245, 212, 0.03) 1px, transparent 1px);
+}

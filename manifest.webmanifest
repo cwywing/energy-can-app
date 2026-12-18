@@ -1,0 +1,30 @@
+{
+  "name": "能量罐头 · Energy Can",
+  "short_name": "能量罐头",
+  "description": "纯本地自律充能与心愿兑换系统，支持连胜徽章、通货膨胀定价、无限透支还债与三套主题切换。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F9FA",
+  "theme_color": "#F8F9FA",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

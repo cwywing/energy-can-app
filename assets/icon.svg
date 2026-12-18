@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFF5F0"/>
+      <stop offset="100%" stop-color="#FFE4D6"/>
+    </linearGradient>
+    <linearGradient id="soda" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF8C5A"/>
+      <stop offset="100%" stop-color="#FF5422"/>
+    </linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D8DEE6"/>
+      <stop offset="50%" stop-color="#F7F9FC"/>
+      <stop offset="100%" stop-color="#C7D0DC"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <!-- Can Body -->
+  <rect x="136" y="106" width="240" height="314" rx="54" fill="#FFFFFF" stroke="#FFD2BF" stroke-width="8"/>
+  <!-- Liquid Fill -->
+  <path d="M148 232 Q204 206 256 232 T364 232 L364 366 Q364 408 322 408 L190 408 Q148 408 148 366 Z" fill="url(#soda)"/>
+  <!-- Bubbles -->
+  <circle cx="198" cy="336" r="14" fill="#FFFFFF" opacity="0.45"/>
+  <circle cx="298" cy="296" r="10" fill="#FFFFFF" opacity="0.5"/>
+  <circle cx="242" cy="364" r="8" fill="#FFFFFF" opacity="0.4"/>
+  <!-- Lid -->
+  <rect x="158" y="84" width="196" height="34" rx="17" fill="url(#lid)" stroke="#D0D7E2" stroke-width="4"/>
+  <!-- Lightning Bolt -->
+  <path d="M274 164 L214 266 L258 266 L238 348 L302 242 L256 242 Z" fill="#FFFFFF" stroke="#FF6B35" stroke-width="6" stroke-linejoin="round"/>
+</svg>

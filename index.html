@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="theme-clay">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="能量罐头" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="theme-color" id="meta-theme-color" content="#F5F4F8" />
+  <title>能量罐头 · Energy Can</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./assets/apple-touch-icon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles/theme.css" />
+  <link rel="stylesheet" href="./styles/app.css" />
+</head>
+<body>
+  <!-- iOS Safari 原生轻触感触发器（iOS 17.4+ switch 特性） -->
+  <div class="sr-haptic-host" aria-hidden="true">
+    <input type="checkbox" id="ios-haptic-switch" switch tabindex="-1" />
+    <label for="ios-haptic-switch" id="ios-haptic-label"></label>
+  </div>
+
+  <!-- 全局粒子动效层 -->
+  <canvas id="fx-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- 顶部灵动 Toast -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- 应用外壳 -->
+  <div id="app-shell" class="app-shell">
+    <!-- 顶部灵动胶囊导航栏 -->
+    <header class="app-header">
+      <div class="brand-pill">
+        <img class="brand-avatar" src="./assets/brand-avatar.png" alt="能量罐头" />
+        <div class="brand-pill-text">
+          <h1 class="header-title" id="header-title">能量罐头</h1>
+          <span class="header-subtitle" id="header-subtitle">蓄满今日好状态</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button class="glass-circle-btn" id="btn-achievements" type="button" aria-label="成就徽章">
+          <span class="icon-slot" data-icon="trophy" data-size="16" data-colored="true"></span>
+          <span class="badge-pill-count" id="header-badge-count">0</span>
+        </button>
+        <button class="glass-circle-btn is-icon-only" id="btn-theme-cycle" type="button" aria-label="切换主题">
+          <span class="icon-slot" id="header-theme-icon" data-icon="theme-clay" data-size="17" data-colored="true"></span>
+        </button>
+        <button class="glass-circle-btn is-icon-only" id="btn-settings" type="button" aria-label="设置与云同步">
+          <span class="icon-slot" data-icon="settings" data-size="17"></span>
+          <span class="sync-dot" id="header-sync-dot"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主内容滚动区 -->
+    <main class="app-main" id="app-main">
+      <!-- 页面 1：首页（无边界呼吸舞台 + 非对称 Bento 看板） -->
+      <section class="page-view is-active" id="page-home" data-page="home">
+        <!-- iOS Safari 轻引导条（仅在浏览器非全屏模式展示） -->
+        <div class="install-guide-bar is-hidden" id="install-guide-bar">
+          <div class="install-guide-left">
+            <span class="icon-slot" data-icon="phone" data-size="16" data-colored="true"></span>
+            <span>点击 Safari 底部<strong>分享 → 添加到主屏幕</strong>，获得全屏 App 体验并防止数据被清</span>
+          </div>
+          <button class="install-dismiss-btn" id="btn-dismiss-install" type="button" aria-label="关闭提示">✕</button>
+        </div>
+
+        <!-- 透支负债红警条 -->
+        <div class="overdraft-banner is-hidden" id="overdraft-banner">
+          <span class="overdraft-pulse-dot"></span>
+          <div class="overdraft-text">
+            <strong>透支负债中</strong>
+            <span id="overdraft-debt-msg">还需赚取 0 点能量清零债务</span>
+          </div>
+          <button class="btn-repay-jump" id="btn-repay-jump" type="button">去还债</button>
+        </div>
+
+        <!-- 无边界呼吸主舞台 -->
+        <div class="hero-stage">
+          <div class="hero-aura" aria-hidden="true"></div>
+
+          <button class="hero-float-chip is-left" id="chip-jump-flow" type="button" aria-label="查看能量账单">
+            <span class="hero-float-label">累计赚取</span>
+            <strong class="hero-float-value" id="home-history-earned">0</strong>
+          </button>
+
+          <button class="hero-float-chip is-right" id="chip-jump-tasks" type="button" aria-label="查看连胜任务">
+            <span class="hero-float-label">最高连胜</span>
+            <strong class="hero-float-value" id="home-best-streak">0 天</strong>
+          </button>
+
+          <div class="jar-visual-wrap" id="jar-visual-wrap" role="button" tabindex="0" aria-label="拖拽或轻触摇晃能量罐头">
+            <canvas id="energy-jar-canvas" class="energy-jar-canvas"></canvas>
+            <div class="jar-center-readout">
+              <span class="jar-points-label" id="jar-points-label">当前能量</span>
+              <div class="jar-points-number" id="jar-points-number">0</div>
+              <span class="jar-level-tag" id="jar-level-tag">蓄能进度 · 0%</span>
+            </div>
+            <button class="seal-can-cta is-hidden" id="btn-seal-can" type="button">
+              <span class="icon-slot" data-icon="sparkles" data-size="14"></span>
+              <span>满格封罐</span>
+            </button>
+          </div>
+
+          <div class="theme-switcher-bar" role="tablist" aria-label="主题与布局风格切换">
+            <button class="theme-pill is-active" data-theme="theme-clay" type="button">
+              <span class="icon-slot" data-icon="theme-clay" data-size="13" data-colored="true"></span>
+              <span>液态玻璃</span>
+            </button>
+            <button class="theme-pill" data-theme="theme-pixel" type="button">
+              <span class="icon-slot" data-icon="theme-pixel" data-size="13" data-colored="true"></span>
+              <span>复古掌机</span>
+            </button>
+            <button class="theme-pill" data-theme="theme-notion" type="button">
+              <span class="icon-slot" data-icon="theme-notion" data-size="13" data-colored="true"></span>
+              <span>瑞士手账</span>
+            </button>
+            <button class="theme-pill" data-theme="theme-cyber" type="button">
+              <span class="icon-slot" data-icon="theme-cyber" data-size="13" data-colored="true"></span>
+              <span>暗夜舱</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 非对称 Bento 核心看板 -->
+        <div class="bento-grid" id="home-bento-grid"></div>
+
+        <!-- 剩余快捷充能横向滑架 -->
+        <div class="section-block" id="home-more-tasks-block">
+          <div class="section-header">
+            <h2 class="section-title">
+              <span class="icon-slot" data-icon="bolt" data-size="15" data-colored="true"></span>
+              <span>更多充能</span>
+            </h2>
+            <button class="text-link-btn" id="btn-manage-quick" type="button">全部任务 ›</button>
+          </div>
+          <div class="snap-shelf" id="home-quick-tasks"></div>
+        </div>
+
+        <!-- 心愿速览横向滑架 -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title">
+              <span class="icon-slot" data-icon="gift" data-size="15" data-colored="true"></span>
+              <span>心愿速览</span>
+            </h2>
+            <button class="text-link-btn" id="btn-jump-rewards" type="button">全部心愿 ›</button>
+          </div>
+          <div class="snap-shelf" id="home-quick-rewards"></div>
+        </div>
+      </section>
+
+      <!-- 页面 2：赚取能量（打卡页） -->
+      <section class="page-view" id="page-tasks" data-page="tasks">
+        <div class="page-hero-bar">
+          <div>
+            <div class="hero-caption">连续打卡满 3 天自动激活</div>
+            <div class="hero-highlight">
+              <span class="icon-slot" data-icon="flame" data-size="15" data-colored="true"></span>
+              <span>连胜额外 +10% 能量加成</span>
+            </div>
+          </div>
+          <button class="primary-pill-btn" id="btn-add-task" type="button">+ 新任务</button>
+        </div>
+
+        <div class="achievement-mini-bar" id="task-badge-banner" role="button" tabindex="0">
+          <div class="achievement-mini-left">
+            <div class="mini-icon-badge">
+              <span class="icon-slot" data-icon="trophy" data-size="19" data-colored="true"></span>
+            </div>
+            <div>
+              <div class="achievement-mini-title">里程碑与成就墙</div>
+              <div class="achievement-mini-sub" id="task-badge-summary">已解锁 0 / 11 枚徽章</div>
+            </div>
+          </div>
+          <span class="chevron-arrow">查看 ›</span>
+        </div>
+
+        <div class="card-list" id="task-list-container"></div>
+      </section>
+
+      <!-- 页面 3：消耗能量（心愿页） -->
+      <section class="page-view" id="page-rewards" data-page="rewards">
+        <div class="page-hero-bar">
+          <div>
+            <div class="hero-caption">当前可用能量：<strong id="rewards-current-points">0</strong></div>
+            <div class="hero-highlight">
+              <span class="icon-slot" data-icon="trend-up" data-size="15" data-colored="true"></span>
+              <span>7 天内高频兑换将触发 +20% 通胀</span>
+            </div>
+          </div>
+          <button class="primary-pill-btn" id="btn-add-reward" type="button">+ 新心愿</button>
+        </div>
+
+        <div class="card-list" id="reward-list-container"></div>
+      </section>
+
+      <!-- 页面 4：能量账单（统计页 + 7日趋势图 + 分页） -->
+      <section class="page-view" id="page-flow" data-page="flow">
+        <div class="summary-stats-grid">
+          <div class="summary-card">
+            <span class="summary-label">今日净变化</span>
+            <strong class="summary-value" id="stat-today-net">0</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">历史累计赚取</span>
+            <strong class="summary-value is-earn" id="stat-total-earned">+0</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">历史累计消耗</span>
+            <strong class="summary-value is-spend" id="stat-total-spent">0</strong>
+          </div>
+        </div>
+
+        <!-- 7日能量趋势柱状图 -->
+        <div class="trend-card">
+          <div class="trend-header">
+            <span class="trend-title">近 7 日能量走势</span>
+            <div class="trend-legend">
+              <span><i class="legend-dot" style="background:var(--accent-success);"></i>赚取</span>
+              <span><i class="legend-dot" style="background:var(--accent-danger);"></i>消耗</span>
+            </div>
+          </div>
+          <div class="trend-bars" id="flow-trend-bars"></div>
+        </div>
+
+        <div class="segmented-control" id="flow-filter-tabs" role="tablist">
+          <div class="seg-indicator" id="seg-indicator"></div>
+          <button class="seg-btn is-active" data-filter="all" data-index="0" type="button">全部</button>
+          <button class="seg-btn" data-filter="earn" data-index="1" type="button">赚取</button>
+          <button class="seg-btn" data-filter="spend" data-index="2" type="button">消耗</button>
+        </div>
+
+        <div class="flow-timeline" id="flow-list-container"></div>
+      </section>
+    </main>
+
+    <!-- 底部渐隐羽化遮罩 -->
+    <div class="bottom-edge-fade" aria-hidden="true"></div>
+
+    <!-- iOS 26 液态玻璃分裂悬浮坞 + 右侧快捷操作岛 -->
+    <div class="dock-wrapper">
+      <nav class="tab-bar" role="tablist" aria-label="主导航">
+        <div class="tab-indicator" id="tab-indicator"></div>
+        <button class="tab-item is-active" data-tab="home" data-index="0" type="button" role="tab" aria-selected="true">
+          <span class="tab-icon icon-slot" data-icon="can" data-size="20"></span>
+          <span class="tab-label">罐头</span>
+        </button>
+        <button class="tab-item" data-tab="tasks" data-index="1" type="button" role="tab" aria-selected="false">
+          <span class="tab-icon icon-slot" data-icon="bolt" data-size="20"></span>
+          <span class="tab-label">赚取</span>
+        </button>
+        <button class="tab-item" data-tab="rewards" data-index="2" type="button" role="tab" aria-selected="false">
+          <span class="tab-icon icon-slot" data-icon="gift" data-size="20"></span>
+          <span class="tab-label">心愿</span>
+        </button>
+        <button class="tab-item" data-tab="flow" data-index="3" type="button" role="tab" aria-selected="false">
+          <span class="tab-icon icon-slot" data-icon="chart" data-size="20"></span>
+          <span class="tab-label">账单</span>
+        </button>
+      </nav>
+
+      <button class="dock-action-island" id="btn-dock-action" type="button" aria-label="快捷新建">
+        <span class="icon-slot" id="dock-action-icon" data-icon="bolt" data-size="22"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 通用 iOS Bottom Sheet 抽屉弹窗 -->
+  <div class="sheet-backdrop is-hidden" id="sheet-backdrop" aria-hidden="true">
+    <div class="bottom-sheet" id="bottom-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-handle-bar"><span></span></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title" id="sheet-title">标题</h3>
+        <button class="sheet-close-btn" id="sheet-close-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="sheet-body" id="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- 全屏 3D 奖章 / 里程碑 / 封罐庆祝层 -->
+  <div class="fx-modal-backdrop is-hidden" id="celebration-overlay" aria-hidden="true"></div>
+
+  <!-- 心愿兑换撕票 / 盖章核销仪式层 -->
+  <div class="fx-modal-backdrop is-hidden" id="ticket-overlay" aria-hidden="true"></div>
+
+  <!-- 隐藏文件选择器 -->
+  <input type="file" id="import-file-input" accept="application/json,.json" hidden />
+
+  <!-- 模块脚本 -->
+  <script src="./js/icon-kit.js"></script>
+  <script src="./js/time-formatter.js"></script>
+  <script src="./js/dynamic-pricing.js"></script>
+  <script src="./js/sound-engine.js"></script>
+  <script src="./js/achievements.js"></script>
+  <script src="./js/cloud-sync.js"></script>
+  <script src="./js/store.js"></script>
+  <script src="./js/energy-jar.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
