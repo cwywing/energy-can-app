@@ -59,6 +59,8 @@
   let comboTimer = null;
   let gyroEnabled = false;
   let shakeEnabled = false;
+  let gyroRequesting = false;
+  let shakeRequesting = false;
 
   // 3D 奖章庆祝队列，避免多个高光同时弹出互相覆盖
   const celebrationQueue = [];
@@ -3104,7 +3106,7 @@
 
   /** 启用 iPhone 陀螺仪重力左右摇摆（罐体钟摆 + 液体浅水波实时联动） */
   function enableGyroIfAvailable() {
-    if (gyroEnabled || typeof DeviceOrientationEvent === 'undefined') return;
+    if (gyroEnabled || gyroRequesting || typeof DeviceOrientationEvent === 'undefined') return;
     const attach = () => {
       gyroEnabled = true;
       window.addEventListener('deviceorientation', (ev) => {
@@ -3115,11 +3117,15 @@
       });
     };
     if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      gyroRequesting = true;
       DeviceOrientationEvent.requestPermission()
         .then((state) => {
           if (state === 'granted') attach();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          gyroRequesting = false;
+        });
     } else {
       attach();
     }
@@ -3127,7 +3133,7 @@
 
   /** 启用 iPhone 真·加速度计物理摇晃：轻晃即驱动流体荡漾，剧烈摇晃碳酸喷发 */
   function enableMotionShakeIfAvailable() {
-    if (shakeEnabled || typeof DeviceMotionEvent === 'undefined') return;
+    if (shakeEnabled || shakeRequesting || typeof DeviceMotionEvent === 'undefined') return;
     let lastShakeTs = 0;
     let lastImpulseTs = 0;
 
@@ -3164,11 +3170,15 @@
     };
 
     if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      shakeRequesting = true;
       DeviceMotionEvent.requestPermission()
         .then((state) => {
           if (state === 'granted') attach();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          shakeRequesting = false;
+        });
     } else {
       attach();
     }
@@ -3315,14 +3325,17 @@
       if (jarView && !gyroEnabled) jarView.setGyroTilt(0);
     });
 
-    document.addEventListener(
-      'pointerdown',
-      () => {
-        enableGyroIfAvailable();
-        enableMotionShakeIfAvailable();
-      },
-      { once: true, passive: true }
-    );
+    // iOS Safari / PWA 要求在 touchend 或 click 等有效用户手势中请求陀螺仪与加速度计权限
+    const activateSensorsOnGesture = () => {
+      enableGyroIfAvailable();
+      enableMotionShakeIfAvailable();
+      if (gyroEnabled && shakeEnabled) {
+        document.removeEventListener('touchend', activateSensorsOnGesture);
+        document.removeEventListener('click', activateSensorsOnGesture);
+      }
+    };
+    document.addEventListener('touchend', activateSensorsOnGesture, { passive: true });
+    document.addEventListener('click', activateSensorsOnGesture, { passive: true });
 
     // 主视图左右滑屏切换页面（避开滑架、罐头、英雄卡与列表滑卡区域）
     const mainEl = document.getElementById('app-main');
@@ -3587,7 +3600,26 @@
     }
 
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let swReloading = false;
+      if (hadController) {
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (swReloading) return;
+          swReloading = true;
+          window.location.reload();
+        });
+      }
+      navigator.serviceWorker
+        .register('./sw.js')
+        .then((reg) => {
+          reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              reg.update().catch(() => {});
+            }
+          });
+        })
+        .catch(() => {});
     }
   }
 
